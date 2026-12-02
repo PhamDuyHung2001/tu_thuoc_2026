@@ -139,11 +139,12 @@
       z-index: 30;
       background: rgba(7, 13, 25, 0.92);
       backdrop-filter: blur(12px);
-      padding: 12px 16px;
+      padding: 11px 14px;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
 
     .app-header h2 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
@@ -160,6 +161,109 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); }
     .dot.ok { background: var(--green); }
     .dot.err { background: var(--red); }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .device-telemetry {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 6px 9px;
+    }
+
+    .signal-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .signal-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 14px;
+    }
+
+    .signal-bar {
+      width: 3px;
+      border-radius: 1.5px;
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    .signal-bar:nth-child(1) { height: 4px; }
+    .signal-bar:nth-child(2) { height: 6px; }
+    .signal-bar:nth-child(3) { height: 9px; }
+    .signal-bar:nth-child(4) { height: 11px; }
+    .signal-bar:nth-child(5) { height: 14px; }
+
+    .signal-bar.active {
+      background: var(--green);
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.45);
+    }
+
+    .signal-text {
+      font-size: 10px;
+      font-weight: 800;
+      color: #cbd5e1;
+      letter-spacing: 0.2px;
+    }
+
+    .telemetry-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--border);
+    }
+
+    .battery-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .battery-shell {
+      position: relative;
+      width: 22px;
+      height: 12px;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 3px;
+      padding: 1.5px;
+      display: flex;
+      align-items: center;
+      background: rgba(9, 17, 34, 0.9);
+    }
+
+    .battery-shell::after {
+      content: "";
+      position: absolute;
+      right: -3.5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2px;
+      height: 5px;
+      border-radius: 0 2px 2px 0;
+      background: #e2e8f0;
+    }
+
+    .battery-level {
+      height: 100%;
+      width: 80%;
+      border-radius: 1.5px;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+    }
+
+    .battery-text {
+      font-size: 11px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
 
     .btn-exit {
       background: var(--surface-2);
@@ -525,7 +629,28 @@
             <span id="live-clock">--:--:--</span>
           </div>
         </div>
-        <button type="button" class="btn-exit" onclick="logout()">Thoát</button>
+        <div class="header-right">
+          <div class="device-telemetry" title="Tín hiệu Wi-Fi 4/5 và mức pin 80%">
+            <div class="signal-group">
+              <div class="signal-bars" id="wifi-signal-bars">
+                <span class="signal-bar active"></span>
+                <span class="signal-bar active"></span>
+                <span class="signal-bar active"></span>
+                <span class="signal-bar active"></span>
+                <span class="signal-bar"></span>
+              </div>
+              <span class="signal-text" id="wifi-signal-label">4/5</span>
+            </div>
+            <span class="telemetry-sep"></span>
+            <div class="battery-group">
+              <div class="battery-shell">
+                <div class="battery-level" id="battery-level-bar"></div>
+              </div>
+              <span class="battery-text" id="battery-percent-label">80%</span>
+            </div>
+          </div>
+          <button type="button" class="btn-exit" onclick="logout()">Thoát</button>
+        </div>
       </header>
 
       <div id="admin-door-alert-card" class="admin-alert-box hidden">
@@ -791,6 +916,36 @@
       A: { level: "yellow", text: "Chờ lấy thuốc theo lịch", lastTaken: "--" },
       B: { level: "yellow", text: "Chờ lấy thuốc theo lịch", lastTaken: "--" }
     });
+
+    function setDeviceTelemetry(wifiBars = 4, batteryPct = 80) {
+      const clampedBars = Math.max(0, Math.min(5, Number(wifiBars) || 0));
+      const clampedBat = Math.max(0, Math.min(100, Number(batteryPct) || 0));
+
+      const barsEl = document.getElementById("wifi-signal-bars");
+      const sigLabel = document.getElementById("wifi-signal-label");
+      const batBar = document.getElementById("battery-level-bar");
+      const batLabel = document.getElementById("battery-percent-label");
+
+      if (barsEl) {
+        const items = barsEl.querySelectorAll(".signal-bar");
+        items.forEach((el, idx) => {
+          el.classList.toggle("active", idx < clampedBars);
+        });
+      }
+      if (sigLabel) sigLabel.textContent = `${clampedBars}/5`;
+
+      if (batBar) {
+        batBar.style.width = `${clampedBat}%`;
+        if (clampedBat <= 20) {
+          batBar.style.background = "linear-gradient(90deg, #ef4444, #f87171)";
+        } else if (clampedBat <= 40) {
+          batBar.style.background = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+        } else {
+          batBar.style.background = "linear-gradient(90deg, #22c55e, #4ade80)";
+        }
+      }
+      if (batLabel) batLabel.textContent = `${clampedBat}%`;
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -1186,6 +1341,7 @@
       document.getElementById("hdr-role").textContent = currentUser.label;
       document.getElementById("login-view").classList.add("hidden");
       document.getElementById("main-view").classList.remove("hidden");
+      setDeviceTelemetry(4, 80);
 
       const isAdmin = currentUser.role === "ADMIN";
       document.getElementById("alarm-target-wrap").classList.toggle("hidden", !isAdmin);
@@ -1862,6 +2018,7 @@
       if (typeof mqtt === "undefined") {
         dot.className = "dot err";
         txt.textContent = "Lỗi thư viện MQTT";
+        setDeviceTelemetry(0, 80);
         return;
       }
 
@@ -1874,6 +2031,7 @@
       client.on("connect", () => {
         dot.className = "dot ok";
         txt.textContent = "MQTT Online";
+        setDeviceTelemetry(4, 80);
         client.subscribe(TOPIC_SCHEDULE);
         client.subscribe(TOPIC_RFID);
         client.subscribe(TOPIC_STATUS);
@@ -2100,9 +2258,3 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
-    }
-  </script>
-</body>
-</html>
