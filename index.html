@@ -887,6 +887,7 @@
 
     const notifiedPre5 = new Set();
     const notifiedExact = new Set();
+    const notifiedOverdue = new Set();
 
     function loadJson(key, fallback) {
       try {
@@ -1916,8 +1917,8 @@
           if (takenTime) {
             return `<span class="dose-chip done">${who} ${a.time} ✓ (${takenTime})</span>`;
           }
-          if (nowMins > timeToMinutes(a.time) + 15) {
-            return `<span class="dose-chip alert">${who} ${a.time} • Trễ</span>`;
+          if (nowMins > timeToMinutes(a.time)) {
+            return `<span class="dose-chip alert">${who} ${a.time} • Quá giờ</span>`;
           }
           return `<span class="dose-chip">${who} ${a.time} • Chờ</span>`;
         }).join("");
@@ -1934,7 +1935,7 @@
       stWrap.innerHTML = visiblePersons.map(p => {
         const s = userStates[p] || { level: "yellow", text: "Đang chờ", lastTaken: "--" };
         const pName = p === "A" ? "Người A (nam)" : "Người B (nu)";
-        const badge = s.level === "green" ? "XANH • ĐÃ UỐNG" : s.level === "yellow" ? "VÀNG • CHỜ" : "ĐỎ • CẢNH BÁO";
+        const badge = s.level === "green" ? "XANH • ĐÃ UỐNG" : s.level === "yellow" ? "VÀNG • CHỜ" : "ĐỎ • QUÁ GIỜ / CẢNH BÁO";
         return `
           <div class="status-box ${s.level}">
             <div style="display:flex;justify-content:space-between;">
@@ -1983,21 +1984,23 @@
 
       const nowMins = now.getHours() * 60 + now.getMinutes();
       const dayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+      const tKey = getTodayKey();
 
       for (const al of alarms) {
         const targetMins = timeToMinutes(al.time);
         const diff = targetMins - nowMins;
         const pLabel = al.person === "A" ? "Người A" : "Người B";
+        const alreadyTaken = Boolean(takenMap[`${tKey}_${al.id}`]);
 
         const kPre = `${dayKey}_${al.id}_pre5`;
-        if (diff === 5 && !notifiedPre5.has(kPre)) {
+        if (diff === 5 && !alreadyTaken && !notifiedPre5.has(kPre)) {
           notifiedPre5.add(kPre);
           sendVoiceToPyCharm(`Nhắc trước 5 phút: ${pLabel} chuẩn bị uống thuốc lúc ${al.time}, ${al.message}.`, "pre_5_min");
           showToast(`Nhắc trước 5 phút (${al.time}) cho ${pLabel}`);
         }
 
         const kExact = `${dayKey}_${al.id}_exact`;
-        if (diff === 0 && !notifiedExact.has(kExact)) {
+        if (diff === 0 && !alreadyTaken && !notifiedExact.has(kExact)) {
           notifiedExact.add(kExact);
           userStates[al.person] = {
             level: "yellow",
@@ -2006,7 +2009,35 @@
           };
           saveJson(KEY_STATE, userStates);
           sendVoiceToPyCharm(`Đã đến giờ ${al.time}: ${pLabel}, ${al.message}.`, "exact_time");
-          renderHistoryTab();
+          showToast(`⏰ Đã đến giờ ${al.time} (${al.message}) cho ${pLabel}`);
+          if (activeTab === "history") renderHistoryTab();
+        }
+
+        // Báo quá giờ khi đã qua mốc giờ và chưa uống cữ hôm nay (nhắc lại mỗi 5 phút nếu vẫn chưa uống)
+        if (nowMins > targetMins && !alreadyTaken) {
+          const overdueMins = nowMins - targetMins;
+          const bucket = Math.floor(overdueMins / 5);
+          const kOver = `${dayKey}_${al.id}_over_${bucket}`;
+          if (!notifiedOverdue.has(kOver)) {
+            notifiedOverdue.add(kOver);
+            const lateText = `Quá giờ ${al.time} (${overdueMins} phút) chưa uống: ${al.message}`;
+            userStates[al.person] = {
+              level: "red",
+              text: lateText,
+              lastTaken: userStates[al.person]?.lastTaken || "--"
+            };
+            saveJson(KEY_STATE, userStates);
+
+            addLog({
+              person: al.person,
+              slot: (al.slots || []).join(","),
+              action: `QUÁ GIỜ ${al.time}`,
+              detail: `Trễ ${overdueMins} phút • ${al.message}`
+            });
+
+            showToast(`⚠️ Quá giờ ${al.time} (trễ ${overdueMins}p): ${pLabel} chưa uống ${al.message}`);
+            if (activeTab === "history") renderHistoryTab();
+          }
         }
       }
     }, 1000);
